@@ -1,0 +1,354 @@
+/* METADATA
+{
+    "name": "anysearch_pro",
+    "api_version": "2.0.0",
+    "display_name": {
+        "zh": "AnySearch 增强版",
+        "en": "AnySearch Pro"
+    },
+    "description": {
+        "zh": "AnySearch 官方 API 全集：通用/垂直搜索、能力发现（sub-domains）、网页正文提取（extract）。覆盖官方三个 REST 端点，每日免费额度，API Key 可选（匿名有限流）。",
+        "en": "Full AnySearch REST API: web/vertical search, capability discovery (sub-domains), and page content extraction (extract). Three official endpoints, daily free quota, API key optional."
+    },
+    "author": ["CH88888"],
+    "category": "Search",
+    "env": [
+        {
+            "name": "ANYSEARCH_API_KEY",
+            "description": {
+                "zh": "AnySearch API 密钥（可选）。不填走匿名访问，有速率与配额限制。在 https://www.anysearch.com/ 注册获取。",
+                "en": "AnySearch API key (optional). Anonymous access when unset, with rate/quota limits. Get one at https://www.anysearch.com/"
+            },
+            "required": false
+        }
+    ],
+    "tools": [
+        {
+            "name": "search",
+            "description": {
+                "zh": "统一搜索端点。通过 AnySearch 网关按查询意图路由到最佳数据源，融合重排后返回标题、URL、摘要，必要时可带 content 正文。支持 tag 做垂直领域搜索（建议先用 sub_domains 查准确 tag）。",
+                "en": "Unified search endpoint. Routes the query to the best sources, fuses and re-ranks results, returning titles, URLs, snippets and optional content. Use tag for vertical search (discover exact tags via sub_domains first)."
+            },
+            "parameters": [
+                { "name": "query", "description": { "zh": "搜索查询", "en": "Search query" }, "type": "string", "required": true },
+                { "name": "max_results", "description": { "zh": "返回条数 1-20，默认 10", "en": "Max results 1-20, default 10" }, "type": "number", "required": false, "default": 10 },
+                { "name": "tag", "description": { "zh": "子领域标签，格式 {domain}.{sub_domain}，如 academic.paper、finance.quote、code.doc", "en": "Sub-domain tag, {domain}.{sub_domain}, e.g. academic.paper, finance.quote, code.doc" }, "type": "string", "required": false },
+                { "name": "zone", "description": { "zh": "区域 cn 或 intl", "en": "Region cn or intl" }, "type": "string", "required": false },
+                { "name": "language", "description": { "zh": "首选语言，如 zh-CN 或 en", "en": "Preferred language, e.g. zh-CN or en" }, "type": "string", "required": false },
+                { "name": "params", "description": { "zh": "传给垂直数据源的扩展参数字典，如 {\"ticker\":\"AAPL\"}", "en": "Extra params for vertical sources, e.g. {\"ticker\":\"AAPL\"}" }, "type": "object", "required": false },
+                { "name": "format", "description": { "zh": "输出格式 json 或 markdown，默认 markdown", "en": "Output format json or markdown, default markdown" }, "type": "string", "required": false }
+            ]
+        },
+        {
+            "name": "extract",
+            "description": {
+                "zh": "网页正文提取。传入公开网页 URL，返回标题、URL 和正文文本（Markdown）。可传搜索结果里的 URL。不支持 PDF/图片/音视频。",
+                "en": "Extract readable content from a public webpage URL. Returns title, URL and body text (Markdown). Accepts a URL from search results. PDF/images/audio/video unsupported."
+            },
+            "parameters": [
+                { "name": "url", "description": { "zh": "要提取的公开网页 URL", "en": "Public webpage URL to extract" }, "type": "string", "required": true },
+                { "name": "max_chars", "description": { "zh": "正文最大返回字符数，默认 6000，超出截断", "en": "Max body chars to return, default 6000, truncated beyond" }, "type": "number", "required": false, "default": 6000 },
+                { "name": "format", "description": { "zh": "输出格式 json 或 markdown，默认 markdown", "en": "Output format json or markdown, default markdown" }, "type": "string", "required": false }
+            ]
+        },
+        {
+            "name": "sub_domains",
+            "description": {
+                "zh": "能力发现。列出可用的垂直领域及其子领域标签和参数定义，不消耗搜索配额。可选 domain 过滤（如 academic、finance、code）。做垂直搜索前先用它查准确 tag。",
+                "en": "Capability discovery. Lists available domains, their sub-domain tags and parameter definitions. Does not consume search quota. Optional domain filter (e.g. academic, finance, code). Use before vertical search to find exact tags."
+            },
+            "parameters": [
+                { "name": "domain", "description": { "zh": "可选领域过滤，如 academic、finance、code", "en": "Optional domain filter, e.g. academic, finance, code" }, "type": "string", "required": false },
+                { "name": "format", "description": { "zh": "输出格式 json 或 markdown，默认 markdown", "en": "Output format json or markdown, default markdown" }, "type": "string", "required": false }
+            ]
+        },
+        {
+            "name": "batch_search",
+            "description": {
+                "zh": "并行批量搜索。一次并发发起 1-5 条独立查询，底层并行调用 /v1/search，比逐个 search 快。每项结果独立返回，单项失败不影响其它项。共享参数（tag/zone/language/params/max_results）应用到所有查询；如需每条不同领域，请用单个 search。",
+                "en": "Parallel batch search. Runs 1-5 independent queries concurrently via /v1/search, faster than sequential search. Each result is isolated: one failure does not affect others. Shared params (tag/zone/language/params/max_results) apply to all queries; for per-query domains use single search."
+            },
+            "parameters": [
+                { "name": "queries", "description": { "zh": "查询字符串数组，1-5 条，如 [\"量子计算\",\"Rust 异步 runtime\"]", "en": "Array of 1-5 query strings, e.g. [\"quantum computing\",\"Rust async runtime\"]" }, "type": "array", "required": true },
+                { "name": "max_results", "description": { "zh": "每条查询返回条数 1-20，默认 5", "en": "Max results per query 1-20, default 5" }, "type": "number", "required": false, "default": 5 },
+                { "name": "tag", "description": { "zh": "共享子领域标签，应用到所有查询", "en": "Shared sub-domain tag applied to all queries" }, "type": "string", "required": false },
+                { "name": "zone", "description": { "zh": "共享区域 cn/intl", "en": "Shared region cn/intl" }, "type": "string", "required": false },
+                { "name": "language", "description": { "zh": "共享首选语言", "en": "Shared preferred language" }, "type": "string", "required": false },
+                { "name": "params", "description": { "zh": "共享扩展参数字典", "en": "Shared extra params dictionary" }, "type": "object", "required": false },
+                { "name": "format", "description": { "zh": "输出格式 json 或 markdown，默认 markdown", "en": "Output format json or markdown, default markdown" }, "type": "string", "required": false }
+            ]
+        }
+    ]
+}
+*/
+
+const anysearchPro = (function () {
+    const client = OkHttp.newClient();
+    const BASE_URL = 'https://api.anysearch.com';
+    const SEARCH_ENDPOINT = BASE_URL + '/v1/search';
+    const EXTRACT_ENDPOINT = BASE_URL + '/v1/extract';
+    const SUBDOMAINS_ENDPOINT = BASE_URL + '/v1/sub-domains';
+
+    function authHeaders() {
+        const apiKey = getEnv("ANYSEARCH_API_KEY");
+        const headers = {
+            'Content-Type': 'application/json',
+            'accept': 'application/json'
+        };
+        if (apiKey) {
+            headers['Authorization'] = 'Bearer ' + apiKey;
+        }
+        return headers;
+    }
+
+    async function request(endpoint, params, method) {
+        method = method || 'POST';
+        params = params || {};
+        let url = endpoint;
+        let bodyObj = null;
+
+        if (method === 'GET') {
+            const query = [];
+            Object.keys(params).forEach(function (key) {
+                const value = params[key];
+                if (value !== undefined && value !== null && value !== '') {
+                    query.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(value)));
+                }
+            });
+            if (query.length > 0) {
+                url += '?' + query.join('&');
+            }
+        } else {
+            bodyObj = Object.assign({}, params);
+            Object.keys(bodyObj).forEach(function (key) {
+                if (bodyObj[key] === undefined || bodyObj[key] === null) {
+                    delete bodyObj[key];
+                }
+            });
+        }
+
+        try {
+            const builder = client.newRequest()
+                .url(url)
+                .method(method)
+                .headers(authHeaders());
+            if (bodyObj) {
+                builder.body(JSON.stringify(bodyObj), 'json');
+            }
+            const response = await builder.build().execute();
+            if (!response.isSuccessful()) {
+                let detail = 'AnySearch API Error: ' + response.statusCode;
+                try {
+                    const errorBody = JSON.parse(response.content);
+                    if (errorBody.message) detail += ' - ' + errorBody.message;
+                    if (errorBody.request_id) detail += ' (request_id: ' + errorBody.request_id + ')';
+                } catch (e) {
+                    detail += ' - ' + response.content;
+                }
+                throw new Error(detail);
+            }
+            return JSON.parse(response.content);
+        } catch (error) {
+            console.error('AnySearch request failed: ' + error.message);
+            throw error;
+        }
+    }
+
+    function requestIdLine(apiResponse) {
+        return apiResponse && apiResponse.request_id ? '\nRequest ID: ' + apiResponse.request_id : '';
+    }
+
+    function formatSearchResults(apiResponse) {
+        const output = [];
+        if (apiResponse.code === 0 && apiResponse.data) {
+            const data = apiResponse.data;
+            if (data.metadata) {
+                output.push('Search completed in ' + data.metadata.search_time_ms + 'ms, returned ' + data.metadata.total_results + ' results.');
+                output.push('');
+            }
+            if (data.results && data.results.length > 0) {
+                data.results.forEach(function (result, index) {
+                    output.push('[' + (index + 1) + '] ' + result.title);
+                    output.push('    URL: ' + result.url);
+                    if (result.snippet) output.push('    Snippet: ' + result.snippet);
+                    if (result.content) {
+                        const content = result.content.length > 500
+                            ? result.content.substring(0, 500) + '...'
+                            : result.content;
+                        output.push('    Content: ' + content);
+                    }
+                    output.push('');
+                });
+            } else {
+                output.push('No results found.');
+            }
+            output.push(requestIdLine(apiResponse));
+        } else {
+            output.push('Error: ' + (apiResponse.message || 'Unknown error'));
+            output.push(requestIdLine(apiResponse));
+        }
+        return output.join('\n');
+    }
+
+    function formatExtractResults(apiResponse, maxChars) {
+        const output = [];
+        if (apiResponse.code === 0 && apiResponse.data) {
+            const data = apiResponse.data;
+            if (data.title) output.push('标题: ' + data.title);
+            if (data.url) output.push('URL: ' + data.url);
+            output.push('');
+            let content = data.content || '';
+            if (content.length > maxChars) {
+                content = content.substring(0, maxChars) + '\n...(已截断，原始共 ' + content.length + ' 字符)';
+            }
+            output.push(content || '(无正文)');
+            output.push(requestIdLine(apiResponse));
+        } else {
+            output.push('Error: ' + (apiResponse.message || 'Unknown error'));
+            output.push(requestIdLine(apiResponse));
+        }
+        return output.join('\n');
+    }
+
+    function formatSubDomains(apiResponse) {
+        const output = [];
+        if (apiResponse.code === 0 && apiResponse.data && apiResponse.data.domains) {
+            apiResponse.data.domains.forEach(function (domain) {
+                output.push('## ' + domain.domain + (domain.description ? ' — ' + domain.description : ''));
+                const subs = domain.sub_domains || [];
+                if (subs.length === 0) {
+                    output.push('  (无子领域)');
+                } else {
+                    subs.forEach(function (sd) {
+                        output.push('  - ' + sd.sub_domain + (sd.description ? ': ' + sd.description : ''));
+                    });
+                }
+                output.push('');
+            });
+            output.push(requestIdLine(apiResponse));
+        } else {
+            output.push('Error: ' + (apiResponse.message || 'Unknown error'));
+            output.push(requestIdLine(apiResponse));
+        }
+        return output.join('\n');
+    }
+
+    async function search(params) {
+        const response = await request(SEARCH_ENDPOINT, params, 'POST');
+        if (params.format === 'json') return JSON.stringify(response, null, 2);
+        return formatSearchResults(response);
+    }
+
+    async function extract(params) {
+        const response = await request(EXTRACT_ENDPOINT, { url: params.url }, 'POST');
+        if (params.format === 'json') return JSON.stringify(response, null, 2);
+        const maxChars = typeof params.max_chars === 'number' && params.max_chars > 0 ? params.max_chars : 6000;
+        return formatExtractResults(response, maxChars);
+    }
+
+    async function sub_domains(params) {
+        const query = params && params.domain ? { domain: params.domain } : {};
+        const response = await request(SUBDOMAINS_ENDPOINT, query, 'GET');
+        if (params && params.format === 'json') return JSON.stringify(response, null, 2);
+        return formatSubDomains(response);
+    }
+
+    function formatBatchResults(items) {
+        const output = [];
+        output.push('批量搜索完成：' + items.length + ' 条查询，成功 ' +
+            items.filter(function (x) { return x.ok; }).length + ' 条，失败 ' +
+            items.filter(function (x) { return !x.ok; }).length + ' 条。');
+        output.push('');
+        items.forEach(function (item, index) {
+            output.push('=== [' + (index + 1) + '] ' + item.query + ' ===');
+            if (!item.ok) {
+                output.push('失败: ' + item.error);
+                output.push('');
+                return;
+            }
+            const data = item.data && item.data.data;
+            if (data && data.results && data.results.length > 0) {
+                data.results.forEach(function (r, i) {
+                    output.push('  [' + (i + 1) + '] ' + r.title);
+                    output.push('      URL: ' + r.url);
+                    if (r.snippet) output.push('      Snippet: ' + r.snippet);
+                });
+            } else {
+                output.push('  (无结果)');
+            }
+            if (item.data && item.data.request_id) {
+                output.push('  Request ID: ' + item.data.request_id);
+            }
+            output.push('');
+        });
+        return output.join('\n');
+    }
+
+    async function batch_search(params) {
+        const queries = params && params.queries;
+        if (!Array.isArray(queries) || queries.length < 1 || queries.length > 5) {
+            throw new Error('queries 必须是 1-5 条字符串的数组');
+        }
+        for (let i = 0; i < queries.length; i++) {
+            if (typeof queries[i] !== 'string' || queries[i].trim() === '') {
+                throw new Error('queries[' + i + '] 必须是非空字符串');
+            }
+        }
+        const shared = {};
+        const sharedKeys = ['max_results', 'tag', 'zone', 'language', 'params'];
+        sharedKeys.forEach(function (k) {
+            if (params[k] !== undefined && params[k] !== null) shared[k] = params[k];
+        });
+        if (shared.max_results === undefined) shared.max_results = 5;
+        const formatJson = params.format === 'json';
+
+        // 并发发起，每个 promise 内部捕获错误 -> 失败隔离，且不依赖 allSettled
+        const tasks = queries.map(async function (q) {
+            const payload = Object.assign({}, shared, { query: q });
+            if (formatJson) delete payload.format;
+            try {
+                const response = await request(SEARCH_ENDPOINT, payload, 'POST');
+                return { query: q, ok: true, data: response };
+            } catch (error) {
+                return { query: q, ok: false, error: error.message };
+            }
+        });
+        const items = await Promise.all(tasks);
+
+        if (formatJson) {
+            return JSON.stringify({
+                total: items.length,
+                succeeded: items.filter(function (x) { return x.ok; }).length,
+                failed: items.filter(function (x) { return !x.ok; }).length,
+                results: items
+            }, null, 2);
+        }
+        return formatBatchResults(items);
+    }
+
+    async function wrap(func, params, successMessage, failMessage) {
+        try {
+            const result = await func(params || {});
+            complete({ success: true, message: successMessage, data: result });
+        } catch (error) {
+            console.error('Function ' + func.name + ' failed! Error: ' + error.message);
+            complete({
+                success: false,
+                message: failMessage + ': ' + error.message,
+                error_stack: error.stack
+            });
+        }
+    }
+
+    return {
+        search: function (p) { return wrap(search, p, '搜索成功', '搜索失败'); },
+        extract: function (p) { return wrap(extract, p, '提取成功', '提取失败'); },
+        sub_domains: function (p) { return wrap(sub_domains, p, '查询成功', '查询失败'); },
+        batch_search: function (p) { return wrap(batch_search, p, '批量搜索成功', '批量搜索失败'); }
+    };
+})();
+
+exports.search = anysearchPro.search;
+exports.extract = anysearchPro.extract;
+exports.sub_domains = anysearchPro.sub_domains;
+exports.batch_search = anysearchPro.batch_search;
