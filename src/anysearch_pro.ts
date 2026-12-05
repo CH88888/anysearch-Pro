@@ -54,11 +54,11 @@
         {
             "name": "sub_domains",
             "description": {
-                "zh": "能力发现。列出可用的垂直领域及其子领域标签和参数定义，不消耗搜索配额。可选 domain 过滤（如 academic、finance、code）。做垂直搜索前先用它查准确 tag。",
-                "en": "Capability discovery. Lists available domains, their sub-domain tags and parameter definitions. Does not consume search quota. Optional domain filter (e.g. academic, finance, code). Use before vertical search to find exact tags."
+                "zh": "能力发现。列出可用的垂直领域及其子领域标签和参数定义，不消耗搜索配额。必须传 domain（如 academic、finance、code），官方 API 不接受空 domain。做垂直搜索前先用它查准确 tag。",
+                "en": "Capability discovery. Lists available domains, their sub-domain tags and parameter definitions. Does not consume search quota. A domain (e.g. academic, finance, code) is required by the official API. Use before vertical search to find exact tags."
             },
             "parameters": [
-                { "name": "domain", "description": { "zh": "可选领域过滤，如 academic、finance、code", "en": "Optional domain filter, e.g. academic, finance, code" }, "type": "string", "required": false },
+                { "name": "domain", "description": { "zh": "必填领域，如 academic、finance、code；官方 API 要求至少传一个 domain，不传会返回 400", "en": "Required domain, e.g. academic, finance, code; the official API requires at least one domain and returns 400 otherwise" }, "type": "string", "required": true },
                 { "name": "format", "description": { "zh": "输出格式 json 或 markdown，默认 markdown", "en": "Output format json or markdown, default markdown" }, "type": "string", "required": false }
             ]
         },
@@ -103,6 +103,15 @@ const anysearchPro = (function () {
         return headers;
     }
 
+    // 对瞬时故障（502/503/504）做指数退避重试；422 等确定性错误不重试。
+    function isRetryableStatus(status: number): boolean {
+        return status === 502 || status === 503 || status === 504;
+    }
+
+    function sleep(ms: number): Promise<void> {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
     async function request(endpoint: string, params: Params, method?: string): Promise<any> {
         method = method || 'POST';
         params = params || {};
@@ -129,31 +138,56 @@ const anysearchPro = (function () {
             });
         }
 
-        try {
-            const builder = client.newRequest()
-                .url(url)
-                .method(method)
-                .headers(authHeaders());
-            if (bodyObj) {
-                builder.body(JSON.stringify(bodyObj), 'json');
-            }
-            const response = await builder.build().execute();
-            if (!response.isSuccessful()) {
-                let detail = 'AnySearch API Error: ' + response.statusCode;
-                try {
-                    const errorBody = JSON.parse(response.content);
-                    if (errorBody.message) detail += ' - ' + errorBody.message;
-                    if (errorBody.request_id) detail += ' (request_id: ' + errorBody.request_id + ')';
-                } catch (e) {
-                    detail += ' - ' + response.content;
+        const MAX_ATTEMPTS = 3;
+        let lastError: Error | null = null;
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            try {
+                const builder = client.newRequest()
+                    .url(url)
+                    .method(method)
+                    .headers(authHeaders());
+                if (bodyObj) {
+                    builder.body(JSON.stringify(bodyObj), 'json');
                 }
-                throw new Error(detail);
+                const response = await builder.build().execute();
+                if (!response.isSuccessful()) {
+                    let detail = 'AnySearch API Error: ' + response.statusCode;
+                    try {
+                        const errorBody = JSON.parse(response.content);
+                        if (errorBody.message) { detail += ' - ' + errorBody.message; }
+                        if (errorBody.request_id) detail += ' (request_id: ' + errorBody.request_id + ')';
+                    } catch (e) {
+                        detail += ' - ' + response.content;
+                    }
+                    // 瞬时故障且还有重试机会 -> 退避后重试
+                    if (isRetryableStatus(response.statusCode) && attempt < MAX_ATTEMPTS - 1) {
+                        const waitMs = 500 * Math.pow(2, attempt);
+                        console.error('AnySearch transient ' + response.statusCode + ', retrying in ' + waitMs + 'ms (attempt ' + (attempt + 1) + '/' + MAX_ATTEMPTS + ')');
+                        await sleep(waitMs);
+                        lastError = new Error(detail);
+                        continue;
+                    }
+                    // 422 探测失败给出可操作提示
+                    if (response.statusCode === 422) {
+                        detail += ' [提示：上游无法提取该页面，可改用 crawl4ai 工具或检查 URL 是否为 PDF/需登录/纯 JS 页面]';
+                    }
+                    throw new Error(detail);
+                }
+                return JSON.parse(response.content);
+            } catch (error) {
+                // 网络层异常也当作可重试
+                if (attempt < MAX_ATTEMPTS - 1 && !(error instanceof Error && error.message.indexOf('AnySearch API Error') === 0)) {
+                    const waitMs = 500 * Math.pow(2, attempt);
+                    console.error('AnySearch network error, retrying in ' + waitMs + 'ms: ' + (error as Error).message);
+                    await sleep(waitMs);
+                    lastError = error as Error;
+                    continue;
+                }
+                console.error('AnySearch request failed: ' + (error as Error).message);
+                throw error;
             }
-            return JSON.parse(response.content);
-        } catch (error) {
-            console.error('AnySearch request failed: ' + (error as Error).message);
-            throw error;
         }
+        throw lastError || new Error('AnySearch request failed after retries');
     }
 
     function requestIdLine(apiResponse: any): string {
@@ -236,8 +270,11 @@ const anysearchPro = (function () {
     }
 
     async function search(params: Params): Promise<string> {
-        const response = await request(SEARCH_ENDPOINT, params, 'POST');
-        if (params.format === 'json') return JSON.stringify(response, null, 2);
+        const payload: Params = Object.assign({}, params);
+        const wantJson = payload.format === 'json';
+        delete payload.format;  // format 是本地输出控制，不发给上游 API
+        const response = await request(SEARCH_ENDPOINT, payload, 'POST');
+        if (wantJson) return JSON.stringify(response, null, 2);
         return formatSearchResults(response);
     }
 
@@ -249,7 +286,11 @@ const anysearchPro = (function () {
     }
 
     async function sub_domains(params: Params): Promise<string> {
-        const query = params && params.domain ? { domain: params.domain } : {};
+        const domain = params && typeof params.domain === 'string' ? params.domain.trim() : '';
+        if (!domain) {
+            throw new Error('缺少必填参数 domain。官方 /v1/sub-domains 要求至少传一个领域，例如 academic、finance、code。');
+        }
+        const query: Params = { domain: domain };
         const response = await request(SUBDOMAINS_ENDPOINT, query, 'GET');
         if (params && params.format === 'json') return JSON.stringify(response, null, 2);
         return formatSubDomains(response);
