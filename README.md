@@ -77,6 +77,14 @@ npm run build
 
 > 如果只想使用，无需编译：`dist/anysearch_pro.js` 已是等价成品，直接导入即可。
 
+## 更新记录
+
+### v1.0.1 (2026-12-05)
+- `sub_domains.domain` 改为必填并加中文友好报错，不再让空 domain 触发上游 400
+- 请求层对 502/503/504 增加指数退避重试（最多 3 次，500/1000ms），网络层异常同样重试
+- `extract` 遇 422 时附带可操作提示（改用 crawl4ai / 检查 URL 是否为 PDF/需登录/纯 JS 页）
+- `search` 请求前剔除本地 `format` 参数，避免把输出控制字段透传给上游 API
+
 ## 许可
 
 MIT License，作者 CH88888。详见 [LICENSE](./LICENSE)。
