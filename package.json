@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "anysearch-pro",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AnySearch full REST API script package for Operit2 (search / batch_search / extract / sub-domains)",
   "scripts": {
     "build": "tsc -p tsconfig.json"

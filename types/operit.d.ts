@@ -42,3 +42,6 @@ declare const console: {
     error(message: string): void;
     warn(message: string): void;
 };
+
+/** QuickJS 宿主定时器，用于重试退避。 */
+declare function setTimeout(handler: () => void, timeout?: number): number;
